@@ -21,10 +21,12 @@ import static org.mockito.Mockito.*;
 import java.lang.annotation.Annotation;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Spliterator;
 
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.annotation.ComponentScan.Filter;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Primary;
@@ -40,11 +42,13 @@ import org.springframework.data.repository.core.support.AbstractRepositoryMetada
 import org.springframework.data.repository.core.support.RepositoryFactoryBeanSupport;
 import org.springframework.data.repository.core.support.RepositoryFactorySupport;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.data.util.Streamable;
 
 /**
  * Unit tests for {@link RepositoryConfigurationExtensionSupport}.
  *
  * @author Oliver Gierke
+ * @author 박재홍
  */
 class RepositoryConfigurationExtensionSupportUnitTests {
 
@@ -94,6 +98,23 @@ class RepositoryConfigurationExtensionSupportUnitTests {
 		var metadata = AbstractRepositoryMetadata.getMetadata(AnnotatedTypeRepository.class);
 
 		assertThat(extension.isStrictRepositoryCandidate(metadata)).isFalse();
+	}
+
+	@Test // GH-3600
+	void preservesRepositoryCandidateOrder() {
+
+		var source = mock(RepositoryConfigurationSource.class);
+		var loader = new DefaultResourceLoader();
+		var first = new RootBeanDefinition(PlainTypeRepository.class);
+		var second = new RootBeanDefinition(AnnotatedTypeRepository.class);
+
+		when(source.getCandidates(loader)).thenReturn(Streamable.of(first, second));
+
+		var configurations = extension.getRepositoryConfigurations(source, loader);
+
+		assertThat(configurations.spliterator()).hasCharacteristics(Spliterator.ORDERED);
+		assertThat(configurations).extracting(RepositoryConfiguration::getRepositoryInterface)
+				.containsExactly(PlainTypeRepository.class.getName(), AnnotatedTypeRepository.class.getName());
 	}
 
 	static class SampleRepositoryConfigurationExtension extends RepositoryConfigurationExtensionSupport {
